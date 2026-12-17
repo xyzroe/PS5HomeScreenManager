@@ -25,7 +25,13 @@ const hh_target_t HH_TARGETS[] = {
 const int HH_TARGET_COUNT = (int)(sizeof(HH_TARGETS) / sizeof(HH_TARGETS[0]));
 
 /* Tiles the home screen adds by itself whatever the database says (seen on
- * FW 4.51: hiding them in app.db has no effect), so they are not offered.
+ * FW 4.51, and again on 17 Dec 2026: Store and Media Gallery went, Game
+ * Library and App Library stayed). Hiding them here only marks them hidden in
+ * app.db; the PS5 may keep drawing them, and then nothing in the database ever
+ * says they came back, so hh_reapply has nothing to do. They can still be put
+ * on the hide list (a system version that follows the database keeps them
+ * hidden), but the menu must not promise it, and hh_diag lists every row that
+ * names them so a console where they stay can be looked into.
  * "All Apps" (NPXS40056) does hide normally and is NOT in this list. */
 static const char *const kLocked[] = {"NPXS40071", "NPXS40139"};
 
@@ -442,8 +448,8 @@ int hh_hide(hh_t *h, const char *tid) {
     set_err(h, "%s is a Home Screen Manager folder. Manage it in the Folders section.", tid);
     return -1;
   }
-  /* Game/App Library (locked tiles) can be hidden now: the PS5 may add them
-   * back, but the keep-hidden watchdog hides them again while Home Screen Manager runs. */
+  /* Game/App Library (locked tiles) go on the list like any other tile. See
+   * kLocked: on a PS5 that draws them itself they stay on screen anyway. */
   if (need_users(h)) return -1;
   if (exec(h, "BEGIN IMMEDIATE")) return -1;
 
@@ -603,6 +609,28 @@ int hh_release_locked(hh_t *h, int *count) {
   return 0;
 }
 
+/* How often each tile was hidden again since Home Screen Manager started, i.e. how often the PS5 had put it
+ * back. Shown by hh_diag: a tile that is on screen with 0 here is drawn by the PS5 itself, the database is left alone. */
+#define REHID_MAX 128
+static struct { char id[16]; int n; } g_rehid[REHID_MAX];
+
+static void note_rehid(const char *tid) {
+  for (int i = 0; i < REHID_MAX; i++) {
+    if (!strcmp(g_rehid[i].id, tid)) { g_rehid[i].n++; return; }
+    if (!g_rehid[i].id[0]) {
+      snprintf(g_rehid[i].id, sizeof(g_rehid[i].id), "%s", tid);
+      g_rehid[i].n = 1;
+      return;
+    }
+  }
+}
+
+int hh_rehid_count(const char *tid) {
+  for (int i = 0; i < REHID_MAX; i++)
+    if (!strcmp(g_rehid[i].id, tid)) return g_rehid[i].n;
+  return 0;
+}
+
 static char g_rehid_ids[256]; /* the tiles the last hh_reapply hid again, for the start-up log and the menu */
 const char *hh_last_rehid(void) { return g_rehid_ids; }
 
@@ -633,6 +661,7 @@ int hh_reapply(hh_t *h, int *fixed, int (*running)(char *out, size_t n)) {
       continue;
     }
     if (hh_hide(h, ids[i])) { rc = -1; break; }
+    note_rehid(ids[i]);
     (*fixed)++;
     size_t gl = strlen(g_rehid_ids);
     if (gl + strlen(ids[i]) + 2 < sizeof(g_rehid_ids)) snprintf(g_rehid_ids + gl, sizeof(g_rehid_ids) - gl, "%s%s", gl ? " " : "", ids[i]);
@@ -1280,6 +1309,83 @@ static void dump_cols(hh_t *h, strbuf_t *o, const char *table) {
   sqlite3_finalize(st);
 }
 
+/* Every row of app.db table tab (up to 20) in which some column equals tid. */
+static void rows_naming(hh_t *h, strbuf_t *o, const char *tab, const char *tid) {
+  if (strchr(tab, '"')) return;
+  strbuf_t cols;
+  sb_init(&cols);
+  sqlite3_stmt *cs = prep(h, "SELECT name FROM pragma_table_info(?1, 'main')", tab, NULL, NULL);
+  int nc = 0;
+  while (cs && sqlite3_step(cs) == SQLITE_ROW) {
+    const char *c = (const char *)sqlite3_column_text(cs, 0);
+    if (!c || strchr(c, '"')) continue;
+    sb_printf(&cols, "%s\"%s\"=?1", nc ? " OR " : "", c);
+    nc++;
+  }
+  if (cs) sqlite3_finalize(cs);
+  sqlite3_stmt *rs = NULL;
+  if (nc > 0 && !cols.oom) {
+    strbuf_t q;
+    sb_init(&q);
+    sb_printf(&q, "SELECT * FROM main.\"%s\" WHERE ", tab);
+    sb_puts(&q, cols.data);
+    rs = prep(h, q.data, tid, NULL, NULL);
+    sb_free(&q);
+  }
+  sb_free(&cols);
+  int rows = 0;
+  while (rs && sqlite3_step(rs) == SQLITE_ROW && rows < 20) {
+    if (!rows) sb_printf(o, "  %s:\n", tab);
+    sb_puts(o, "   -");
+    int ncol = sqlite3_column_count(rs);
+    for (int c = 0; c < ncol; c++) {
+      const char *val = (const char *)sqlite3_column_text(rs, c);
+      if (sqlite3_column_type(rs, c) == SQLITE_BLOB) val = "<blob>";
+      char clip[161];
+      snprintf(clip, sizeof(clip), "%s", val ? val : "NULL");
+      sb_printf(o, " %s=%s%s", sqlite3_column_name(rs, c), clip,
+                (val && strlen(val) > 160) ? "..." : "");
+    }
+    sb_puts(o, "\n");
+    rows++;
+  }
+  if (rs) sqlite3_finalize(rs);
+}
+
+/* Hidden system tiles. The PS5 draws some of them itself (Game Library and App Library do on some system versions),
+ * so a tile can be on screen while the database says hidden. For each: how often it was hidden again, and every row
+ * in app.db that names it, from the tables Home Screen Manager knows and from any other (one never looked at may be
+ * the one that keeps the tile). Read-only. */
+static void dump_kept_tiles(hh_t *h, strbuf_t *o) {
+  char ids[16][16];
+  int n = 0;
+  sqlite3_stmt *st = prep(h, "SELECT title_id FROM hh.wanted WHERE title_id LIKE 'NPXS%' "
+                            "AND title_id NOT IN (SELECT title_id FROM hh.folder_items)",
+                          NULL, NULL, NULL);
+  if (!st) return;
+  while (n < 16 && sqlite3_step(st) == SQLITE_ROW) {
+    const char *t = (const char *)sqlite3_column_text(st, 0);
+    if (t && hh_valid_tid(t)) snprintf(ids[n++], 16, "%s", t);
+  }
+  sqlite3_finalize(st);
+  if (!n) return;
+  sb_puts(o, "\nHidden tiles that may stay on screen (the PS5 draws some tiles itself; Game Library and App Library "
+             "do on some system versions). How often Home Screen Manager hid each again since it started (the PS5 "
+             "had put it back), then every row in app.db that names the tile:\n");
+  for (int i = 0; i < n; i++) {
+    sb_printf(o, " %s  re-hidden since start: %d%s\n", ids[i], hh_rehid_count(ids[i]),
+              hh_is_locked(ids[i]) ? "  (the PS5 places this tile itself)" : "");
+    sqlite3_stmt *ts = prep(h, "SELECT name FROM main.sqlite_master WHERE type='table' "
+                               "AND name NOT LIKE 'sqlite_%' ORDER BY name", NULL, NULL, NULL);
+    if (!ts) continue;
+    while (sqlite3_step(ts) == SQLITE_ROW) {
+      const char *tab = (const char *)sqlite3_column_text(ts, 0);
+      if (tab) rows_naming(h, o, tab, ids[i]);
+    }
+    sqlite3_finalize(ts);
+  }
+}
+
 void hh_diag(hh_t *h, strbuf_t *o) {
   sb_printf(o, "Home Screen Manager %s diagnostics\nSQLite %s\napp.db: %s\n", HH_VERSION,
             sqlite3_libversion(), h->app_db_path);
@@ -1418,6 +1524,8 @@ void hh_diag(hh_t *h, strbuf_t *o) {
              h->users[i]);
     dump_rows(h, o, sql, NULL, "   ");
   }
+
+  dump_kept_tiles(h, o);
 
   sb_puts(o, "\nHome Screen Manager hide list:\n");
   dump_rows(h, o, "SELECT * FROM hh.wanted", NULL, "   ");
