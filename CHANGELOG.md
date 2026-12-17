@@ -2,6 +2,12 @@
 
 Every release has an entry here. `make release` copies the entry for the current version into the release note.
 
+## 2.5.0
+
+- **Folders: choose how the shortcuts inside a folder are sorted.** On the folder page "Sort by" cycles Name, Recently Used, Install Date and Custom, with a separate arrow button for the direction (off for Custom). The choice is remembered per folder. The Custom order is set in the folder editor with the same up/down arrows as the main page; the folder's games come first. Backups keep it.
+- **A folder without a background picture gets a gradient made from its colour.**
+- **Releases and the Payload Manager catalog are built by GitHub Actions** (ps5-payload-sdk 0.50); payloads.json is updated after every release.
+
 ## 2.4
 
 - **Fixed: "Use the original" could leave a custom picture on a tile.** The regular check that puts custom pictures, names and backgrounds back had read the state just before the reset and wrote the picture back. Changing them and that check now wait for each other, and a system tile left showing such a picture gets its own picture back by itself.
