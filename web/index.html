@@ -3181,7 +3181,8 @@ function renderTeMove() {
   }
   if (te._locked) {
     box.innerHTML = '<div class="hint">The PS5 controls where this tile sits, so Home Screen Manager can\'t move or reorder it. ' +
-      'You can still hide it.</div>';
+      'It can be put on the hide list, but on some system versions the PS5 keeps drawing this tile, so it may stay on screen. ' +
+      'If it stays, open <b>Troubleshooting &amp; More &gt; Diagnostics</b> and share the output.</div>';
     return;
   }
   var on = te._tab === 'games' ? 'On the <b>Games</b> tab.' : te._tab === 'media' ? 'On the <b>Media</b> tab.' : 'Not on a tab yet.';
