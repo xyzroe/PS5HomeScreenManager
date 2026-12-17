@@ -92,8 +92,6 @@ int  hh_icon_path(hh_t *h, const char *tid, char *out, size_t outsz);
 int  hh_is_internal(const char *tid);
 /* Tiles the home screen always adds itself (database hiding has no effect). */
 int  hh_is_locked(const char *tid);
-/* How often the keep-hidden pass hid tid again since Home Screen Manager started (the PS5 had put it back). */
-int  hh_rehid_count(const char *tid);
 /* Shows again any locked tile an older version hid. *count = how many. */
 int  hh_release_locked(hh_t *h, int *count);
 void hh_diag(hh_t *h, strbuf_t *out);

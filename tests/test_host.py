@@ -201,29 +201,13 @@ def library_hide_tests(tmp):
     appdb = os.path.join(tmp, "libhide.db")
     data = os.path.join(tmp, "libhide-data")
     make_db(appdb)
-    # a table Home Screen Manager knows nothing about that keeps a row for the tile, as the real app.db does
-    qx(appdb, 'CREATE TABLE tbl_appbrowse(titleId TEXT PRIMARY KEY, tabType INTEGER)')
-    qx(appdb, 'INSERT INTO tbl_appbrowse VALUES(?, 1)', LIBRARY)
     original = dump(appdb)
     s = Server(appdb, data)
     by_id, _ = listing()
     check(by_id[LIBRARY]["locked"] and not by_id[LIBRARY]["hidden"], "Game Library listed, locked, visible at start")
-    check("Hidden tiles that may stay on screen" not in http("GET", "/api/diag", raw=True)[1].decode(),
-          "diagnostics has nothing to report about tiles that stay on screen before one is hidden")
     code, r = http("POST", "/api/hide?id=" + LIBRARY)
     check(code == 200 and vis(appdb, LIBRARY) == [0, 0], "Game Library can be hidden")
     check(listing()[0][LIBRARY]["hidden"], "the list shows Game Library hidden now")
-    # a PS5 that keeps the tile on screen although the database says hidden (seen 17 Dec 2026): Diagnostics shows
-    # how often it was hidden again, and every row that names the tile, also in tables Home Screen Manager doesn't know
-    dg = http("GET", "/api/diag", raw=True)[1].decode()
-    i = dg.find("Hidden tiles that may stay on screen")
-    check(i >= 0, "diagnostics has a section for hidden tiles that may stay on screen")
-    sec = dg[i:dg.find("Home Screen Manager hide list:", i)]
-    check(re.search(r"NPXS40071 +re-hidden since start: 0", sec), "Game Library is in it, not hidden again yet")
-    check("tbl_iconinfo_" in sec and "visible=0" in sec, "its icon row, as the database has it now")
-    check("tbl_appbrowse" in sec and "titleId=NPXS40071 tabType=1" in sec,
-          "every row that names the tile is listed, also from tables Home Screen Manager doesn't know")
-    check("PPSA01325" not in sec and STORE not in sec, "only system tiles on the hide list, nothing else")
     code, r = http("POST", "/api/hide?id=NPXS40139")
     check(code == 200 and vis(appdb, "NPXS40139") == [0, 0], "App Library can be hidden too")
     # the PS5 decides their tab, so tab-move is still refused
@@ -240,13 +224,9 @@ def library_hide_tests(tmp):
     check(st["reapplied_at_launch"] >= 1 and vis(appdb, LIBRARY) == [0, 0],
           "Home Screen Manager re-hides Game Library after the system restores it")
     check(LIBRARY in st.get("reapplied_ids", ""), "the menu is told which tile it was (%s)" % st.get("reapplied_ids"))
-    dg = http("GET", "/api/diag", raw=True)[1].decode()
-    check(re.search(r"NPXS40071 +re-hidden since start: 1", dg), "diagnostics counts that the PS5 brought it back once")
     check(re.search(r"startup: users=\d+ reapplied=\d+ \([^)]*%s" % LIBRARY, http("GET", "/api/log", raw=True)[1].decode()), "and the start-up line names it")
     pg = http("GET", "/", raw=True)[1].decode()
     check("s.reapplied_ids.split(' ').map(function (t) { return esc(tileName(t)); })" in pg, "the menu note gives the names")
-    check("You can still hide it." not in pg and "it may stay on screen" in pg,
-          "the tile editor no longer promises that hiding works for a tile the PS5 draws itself")
     http("POST", "/api/unhide?id=" + LIBRARY)
     http("POST", "/api/unhide?id=NPXS40139")
     check(dump(appdb) == original, "showing both Library tiles again restores the original database")
