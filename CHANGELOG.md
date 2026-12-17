@@ -2,6 +2,12 @@
 
 Every release has an entry here. `make release` copies the entry for the current version into the release note.
 
+## 2.4.1
+
+- **Folders: choose the order of the shortcuts inside a folder.** By name, install date or last used (each way round), or your own order with up/down buttons. Saved with the folder and kept in backups.
+- **Diagnostics: "Hidden tiles that may stay on screen".** Game Library and App Library are drawn by the console itself, so they can stay on the home screen after Hide; the tile editor now says so and Diagnostics shows what the console does with them.
+- **Releases and the Payload Manager catalog are built by GitHub Actions** (ps5-payload-sdk 0.50); payloads.json is updated after every release.
+
 ## 2.4
 
 - **Fixed: "Use the original" could leave a custom picture on a tile.** The regular check that puts custom pictures, names and backgrounds back had read the state just before the reset and wrote the picture back. Changing them and that check now wait for each other, and a system tile left showing such a picture gets its own picture back by itself.
