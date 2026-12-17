@@ -664,6 +664,42 @@ def folder_tests(tmp):
     s.stop()
 
 
+def folder_sort_tests(tmp):
+    print("folder sort order")
+    appdb = os.path.join(tmp, "fsort.db")
+    data = os.path.join(tmp, "fsort-data")
+    apps = os.path.join(tmp, "fsort-app")
+    os.makedirs(os.path.join(apps, "PPSA01325"))  # an installed game's folder: its creation time is the install date
+    make_db(appdb)
+    s = Server(appdb, data, {"HH_USER_APP_DIR": apps})
+    code, r = form("/api/folders/save", {"name": "Order", "items": "CUSA01065,PPSA01325,CUSA00900"})
+    check(code == 200, "folder made")
+    fid = r["id"]
+    f = http("GET", "/api/folder?id=" + fid)[1]["folder"]
+    check(f.get("sort") == "", "a folder has no fixed order by default (the viewer's own choice, as before)")
+    inst = {i["id"]: i.get("installed") for i in f["items"]}
+    check(inst["PPSA01325"] > 0 and inst["CUSA00900"] == 0, "each game carries its install date, 0 when unknown (%s)" % inst)
+    check(all("recent" in i for i in f["items"]), "and its last-used order")
+    for so in ["name_asc", "name_desc", "installed_asc", "installed_desc", "recent_asc", "recent_desc", "custom", ""]:
+        code, _ = http("POST", "/api/folders/sort?id=%s&sort=%s" % (fid, so))
+        check(code == 200 and http("GET", "/api/folder?id=" + fid)[1]["folder"].get("sort") == so, "sort order %r saved" % so)
+    check(http("POST", "/api/folders/sort?id=%s&sort=bogus" % fid)[0] == 400, "an unknown sort order is refused")
+    check(http("POST", "/api/folders/sort?id=PPSA01325&sort=name_asc")[0] == 400, "a game id is not a folder")
+    check(http("POST", "/api/folders/sort?id=HHFD00099&sort=name_asc")[0] == 409, "a folder that doesn't exist")
+    check(http("GET", "/api/folders/sort?id=%s&sort=custom" % fid)[0] != 200, "only POST changes it")
+    # custom order = the order the games are saved in
+    http("POST", "/api/folders/sort?id=%s&sort=custom" % fid)
+    code, r = form("/api/folders/save", {"id": fid, "name": "Order", "items": "CUSA00900,CUSA01065,PPSA01325"})
+    f = http("GET", "/api/folder?id=" + fid)[1]["folder"]
+    check([i["id"] for i in f["items"]] == ["CUSA00900", "CUSA01065", "PPSA01325"] and f["sort"] == "custom",
+          "a new order by hand is kept, and saving the folder keeps its sort order")
+    code, l = http("GET", "/api/folders")
+    check([x for x in l["folders"] if x["id"] == fid][0].get("sort") == "custom", "the folder list shows it too")
+    page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "folder.html")).read()
+    check("folder.sort" in page and "installed" in page, "the folder page follows the folder's sort order")
+    s.stop()
+
+
 def multi_folder_tests(tmp):
     print("games in several folders")
     appdb = os.path.join(tmp, "multi.db")
@@ -2993,6 +3029,7 @@ def backup_tests(tmp):
     s = Server(a_db, os.path.join(a_dir, "data"), a_env)
     code, r = form("/api/folders/save", {"name": "Sports", "color": "red", "items": "PPSA01325,CUSA00900"})
     fid_sports = r["id"]
+    check(http("POST", "/api/folders/sort?id=" + fid_sports + "&sort=name_desc")[0] == 200, "set up: a folder sort order")
     code, r = form("/api/folders/save", {"name": "Media", "tab": "media", "color": "teal", "items": "CUSA01065"})
     fid_media = r["id"]
     check(post_bytes("/api/folders/icon?id=" + fid_sports, tiny_png(300, 300, (250, 10, 10)))[0] == 200, "set up: a folder picture")
@@ -3026,6 +3063,7 @@ def backup_tests(tmp):
     check([f["name"] for f in fj] == ["Sports", "Media"] or sorted(f["name"] for f in fj) == ["Media", "Sports"], "both folders are in it")
     sp = [f for f in fj if f["name"] == "Sports"][0]
     check([i["id"] for i in sp["items"]] == ["PPSA01325", "CUSA00900"] and sp["icon"] and sp["bg"] and sp["color"] == "red", "a folder keeps its games in order, its colour, picture and background")
+    check(sp.get("sort") == "name_desc" and [f for f in fj if f["name"] == "Media"][0].get("sort") == "", "the export carries each folder's sort order")
     check(json.loads(z.read("hidden.json")) == ["PPSA02000"], "only tiles hidden on their own are listed as hidden, not folder members")
     cj = {c["id"]: c for c in json.loads(z.read("custom.json"))}
     check(cj["CUSA01065"]["name"] == "My Media Game" and cj["CUSA01065"]["icon"] and cj["PPSA01325"]["bg"], "custom names, pictures and backgrounds are listed")
@@ -3094,6 +3132,7 @@ def backup_tests(tmp):
     by_name = {f["name"]: f for f in fl["folders"]}
     check(set(by_name) == {"Existing", "Sports", "Media"}, "the folders are added next to the one that was there")
     sports, media = by_name["Sports"], by_name["Media"]
+    check(sports.get("sort") == "name_desc" and media.get("sort") == "", "the import keeps each folder's sort order")
     check([i["id"] for i in sports["items"]] == ["PPSA01325", "CUSA00900"] and sports["color"] == "red" and sports["custom_icon"], "Sports: its games (the missing one skipped), colour and own picture")
     check(sports.get("custom_bg") is True or sports.get("custom_bg") is None, "and its background")
     check(media["tab"] == "media" and [i["id"] for i in media["items"]] == ["CUSA01065"], "Media: on the media tab with its game")
@@ -6454,6 +6493,7 @@ def main():
             release_tests,
             backup_tests,
             multi_folder_tests,
+            folder_sort_tests,
             picture_tests,
             launch_tests,
             startup_mode_tests,

@@ -626,6 +626,10 @@ summary .n{margin-left:10px;color:var(--muted);font-weight:500;font-size:.85em}
       <div class="toolbar"><input class="search" id="fmQ" type="search" placeholder="Search" oninput="renderPicker()" autocomplete="off">
         <div class="chips" id="fmChips"></div></div>
       <div class="pick" id="fmPick"></div></div>
+    <div class="field"><div class="lbl">Order inside the folder</div>
+      <div class="chips" id="fmSort"></div>
+      <div class="hint" id="fmSortHint"></div>
+      <div id="fmOrder"></div></div>
     <div class="field"><div class="lbl">Colour</div><div id="fmColors"></div></div>
     <div class="field"><div class="lbl">Folder picture</div>
       <div class="fm-icon"><img id="fmIcon" alt="">
@@ -2453,8 +2457,9 @@ var ATTN_EDIT = '<b>!ATTENTION!</b> Editing a folder can take up to 90 seconds d
 function editFolder(id) {
   var f = null;
   for (var i = 0; i < folders.length; i++) if (folders[i].id === id) f = folders[i];
-  fm = f ? { id: f.id, name: f.name, tab: f.tab, color: f.color, style: f.style || 0, custom: f.custom_icon, customBg: f.custom_bg, items: f.items.map(function (x) { return x.id; }) }
-         : { id: '', name: '', tab: 'games', color: 'blue', style: 0, custom: false, customBg: false, items: [] };
+  fm = f ? { id: f.id, name: f.name, tab: f.tab, color: f.color, style: f.style || 0, custom: f.custom_icon, customBg: f.custom_bg, items: f.items.map(function (x) { return x.id; }), sort: f.sort || '' }
+         : { id: '', name: '', tab: 'games', color: 'blue', style: 0, custom: false, customBg: false, items: [], sort: '' };
+  fm.sort0 = fm.sort;
   fm.bgUsb = null; fm.bgFile = null; fm.bgReset = false;
   fmFilter = 'all';
   fmPendingFile = null;
@@ -2566,7 +2571,42 @@ function renderPicker() {
   }
   document.getElementById('fmPick').innerHTML = h || '<div class="empty">Nothing here.</div>';
   document.getElementById('fmCount').textContent = fm.items.length;
+  renderSort();
   loadIcons();
+}
+
+/* the order of the games on the folder's page ('' = whoever opens it picks with "Sort by", as before) */
+var FM_SORTS = [['', 'Viewer\'s choice'], ['name_asc', 'Name A-Z'], ['name_desc', 'Name Z-A'],
+  ['installed_desc', 'Newest installed'], ['installed_asc', 'Oldest installed'],
+  ['recent_desc', 'Most recently used'], ['recent_asc', 'Least recently used'], ['custom', 'Custom order']];
+function setFmSort(v) { fm.sort = v; renderSort(); }
+function renderSort() {
+  if (!fm) return;
+  var h = '';
+  for (var i = 0; i < FM_SORTS.length; i++)
+    h += '<button class="chip' + (fm.sort === FM_SORTS[i][0] ? ' on' : '') + '" onclick="setFmSort(\'' + FM_SORTS[i][0] + '\')">' + FM_SORTS[i][1] + '</button>';
+  document.getElementById('fmSort').innerHTML = h;
+  document.getElementById('fmSortHint').textContent = fm.sort === 'custom' ? 'Move the games with the arrows. The first games also make up the automatic folder picture.'
+    : fm.sort ? 'The folder\'s page always shows its games in this order.'
+    : 'Whoever opens the folder picks the order with "Sort by" (Most Recent or Name).';
+  var o = '';
+  if (fm.sort === 'custom') {
+    for (var k = 0; k < fm.items.length; k++)
+      o += '<div class="inline" style="margin:4px 0"><button class="ghost small" ' + (k ? '' : 'disabled ') + 'onclick="moveFmItem(' + k + ',-1)" aria-label="Move up">&#9650;</button>' +
+        '<button class="ghost small" ' + (k < fm.items.length - 1 ? '' : 'disabled ') + 'onclick="moveFmItem(' + k + ',1)" aria-label="Move down">&#9660;</button>' +
+        '<span>' + (k + 1) + '. ' + esc(tileName(fm.items[k])) + '</span></div>';
+    if (!fm.items.length) o = '<div class="hint">Pick some games first.</div>';
+  }
+  document.getElementById('fmOrder').innerHTML = o;
+}
+function moveFmItem(i, d) {
+  var j = i + d;
+  if (j < 0 || j >= fm.items.length) return;
+  var t = fm.items[i]; fm.items[i] = fm.items[j]; fm.items[j] = t;
+  renderSort();
+  var b = document.querySelectorAll('#fmOrder button')[j * 2 + (d > 0 ? 1 : 0)];
+  if (b && !b.disabled && b.focus) b.focus();
+  else { b = document.querySelectorAll('#fmOrder button')[j * 2 + (d > 0 ? 0 : 1)]; if (b && b.focus) b.focus(); }
 }
 
 function togglePick(id) {
@@ -3018,9 +3058,19 @@ function saveFolder(btn) {
   x.open('POST', '/api/folders/save?async=1' + (hasPic || hasBg ? '&later=1' : '&refresh=1'), true);
   x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
   x.timeout = 30000;
+  var sortChanged = fm.sort !== fm.sort0;
   var afterSave = function (j) {
     if (!j.ok) { stopSaveTimer(); busy(btn, false); fmMsg('Couldn\'t save the folder: ' + esc(j.error)); return; }
-    var nothing = j.changed === false && !hasPic && !hasBg;
+    if (sortChanged && j.id) { /* only the folder's record: the tile stays as it is */
+      sortChanged = false;
+      post('/api/folders/sort?id=' + j.id + '&sort=' + fm.sort, null, function (r) {
+        if (!r.ok) j.note = (j.note ? j.note + ' ' : '') + 'The order inside the folder was not saved: ' + r.error;
+        j.sortSaved = r.ok;
+        afterSave(j);
+      });
+      return;
+    }
+    var nothing = j.changed === false && !hasPic && !hasBg && !j.sortSaved;
     var done = function (extra) {
       stopSaveTimer();
       busy(btn, false);

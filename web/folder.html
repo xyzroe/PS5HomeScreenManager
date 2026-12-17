@@ -206,16 +206,31 @@ function load() {
   });
 }
 
+/* the order set for this folder in Home Screen Manager; '' = the viewer's own choice (Sort by button) */
+var FIXED = { name_asc: 'Name (A-Z)', name_desc: 'Name (Z-A)', installed_desc: 'Newest Installed', installed_asc: 'Oldest Installed',
+  recent_desc: 'Most Recent', recent_asc: 'Least Recent', custom: 'Custom' };
+function fixedSort() { return folder && folder.sort && FIXED[folder.sort] ? folder.sort : ''; }
+
+function byName(x, y) { var a = x.name.toLowerCase(), b = y.name.toLowerCase(); return a < b ? -1 : (a > b ? 1 : 0); }
 function sorted() {
-  var a = folder.items.slice();
-  if (sortMode === 'name') a.sort(function (x, y) { return x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1; });
-  else a.sort(function (x, y) { return y.recent - x.recent; });
+  var a = folder.items.slice(), f = fixedSort();
+  for (var i = 0; i < a.length; i++) a[i]._i = i; /* ties keep the saved order */
+  var cmp = null;
+  if (f === 'custom') return a;                                 /* the order the games were saved in */
+  if (f === 'name_asc' || (!f && sortMode === 'name')) cmp = byName;
+  else if (f === 'name_desc') cmp = function (x, y) { return byName(y, x); };
+  else if (f === 'installed_desc') cmp = function (x, y) { return (y.installed || 0) - (x.installed || 0); };
+  else if (f === 'installed_asc') cmp = function (x, y) { return (x.installed || 0) - (y.installed || 0); };
+  else if (f === 'recent_asc') cmp = function (x, y) { return x.recent - y.recent; };
+  else cmp = function (x, y) { return y.recent - x.recent; };    /* recent_desc, and the default */
+  a.sort(function (x, y) { return cmp(x, y) || x._i - y._i; });
   return a;
 }
 
 function render() {
   var items = sorted();
-  document.getElementById('sortLbl').textContent = sortMode === 'name' ? 'Name' : 'Most Recent';
+  var fx = fixedSort();
+  document.getElementById('sortLbl').textContent = fx ? FIXED[fx] : (sortMode === 'name' ? 'Name' : 'Most Recent');
   document.getElementById('count').textContent = 'All: ' + items.length;
   document.getElementById('viewLbl').textContent = VIEWS[viewMode];
   var opts = document.querySelectorAll('.vopt');
@@ -274,6 +289,7 @@ function measure() {
 }
 
 function toggleSort() {
+  if (fixedSort()) return; /* this folder has its own order */
   sortMode = sortMode === 'name' ? 'recent' : 'name';
   try { localStorage.setItem('hh_sort', sortMode); } catch (e) {}
   render();
