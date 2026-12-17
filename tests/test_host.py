@@ -563,6 +563,14 @@ def folder_tests(tmp):
           "and an edit link that the page settings can hide")
     check(b'id="count"' in page and b'id="grid"' in page and b'id="edit"' in page,
           "folder page keeps the count, sort, grid and edit link")
+    check(b"'hh_sort_' + id" in page and b"'hh_sortdir_' + id" in page,
+          "the sort type and direction are remembered per folder")
+    check(b"Descending'" in page and b"'&#8595; Descending'" not in page and b"dsc ? '&#8595;' : '&#8593;'" in page,
+          "the direction button shows only an arrow")
+    check(b"function tint(" in page and b"!f.custom_bg && PAL[f.color]" in page and b"html.tint body{" in page,
+          "a folder without a background picture gets a gradient of its colour")
+    code, j = http("GET", "/api/folder?id=HHFD00001")
+    check("color" in j["folder"] and "custom_bg" in j["folder"], "the folder API gives the colour and whether it has a background")
     code, j = http("GET", "/api/folder?id=HHFD00001")
     check(j["folder"]["items"][0]["name"] == "ASTRO's PLAYROOM", "folder API returns names")
     code, j = http("GET", "/api/folder?id=HHFD00099")

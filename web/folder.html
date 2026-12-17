@@ -90,8 +90,14 @@ body.nonames .grid:not(.compact):not(.list){grid-gap:18px;gap:18px} /* no names:
 body.noedit .foot{display:none}
 .foot a{color:var(--muted);font-size:.8em;text-decoration:none;border:2px solid transparent;border-radius:8px;padding:6px 10px}
 .foot a:focus{border-color:#ffffff55;outline:none;color:#fff}
+html.tint body{background:linear-gradient(155deg,var(--fc2) 0%,var(--bg) 75%) fixed;
+  background:radial-gradient(90% 70% at 85% 0%,color-mix(in srgb,var(--fc1) 55%,transparent) 0%,transparent 70%),
+  linear-gradient(155deg,color-mix(in srgb,var(--fc2) 85%,#07080c) 0%,#0b0d13 60%,var(--bg) 100%) fixed;
+  background-color:var(--bg)}
 [data-theme="light"]{--bg:#f2f4f9;--text:#161b26;--muted:#566077;--focus:#1f55d0;--accent:#2f6df5}
 [data-theme="light"] body{background:radial-gradient(120% 90% at 85% 10%,#ffffff 0%,#eef1f8 45%,var(--bg) 100%) fixed;background-color:var(--bg)}
+[data-theme="light"].tint body{background:radial-gradient(90% 70% at 85% 0%,color-mix(in srgb,var(--fc1) 35%,transparent) 0%,transparent 70%),
+  linear-gradient(155deg,color-mix(in srgb,var(--fc1) 18%,#ffffff) 0%,#eef1f8 55%,var(--bg) 100%) fixed;background-color:var(--bg)}
 [data-theme="light"] .ficon{background:#dfe5f2}
 [data-theme="light"] .sort:focus{border-color:#1f55d088}
 [data-theme="light"] .vmenu{background:#ffffff;border-color:#2f6df566;box-shadow:0 10px 30px #0003}
@@ -147,7 +153,9 @@ var folder = null, sortMode = '', sortDir = '', cols = 5, viewMode = 'grid';
 var perRow = 6, listCols = { compact: 1, list: 1 }; /* tiles per row in the icon view (5 to 10), columns in compact and in list (1 to 3, each its own) */
 var VIEWS = { grid: 'Icon', compact: 'Compact', list: 'List' }; /* grid: icons; compact: picture + title; list: titles only */
 var id = (location.pathname.match(/\/folder\/([A-Z0-9]{9})/) || [])[1] || '';
-try { sortMode = localStorage.getItem('hh_sort') || ''; sortDir = localStorage.getItem('hh_sortdir') || ''; } catch (e) {}
+/* the sort type and direction are remembered per folder */
+var SORT_KEY = 'hh_sort_' + id, DIR_KEY = 'hh_sortdir_' + id;
+try { sortMode = localStorage.getItem(SORT_KEY) || ''; sortDir = localStorage.getItem(DIR_KEY) || ''; } catch (e) {}
 try { var sv = localStorage.getItem('hh_view'); if (sv && VIEWS[sv]) viewMode = sv; } catch (e) {}
 try { var pr = parseInt(localStorage.getItem('hh_perrow'), 10); if (pr >= 5 && pr <= 10) perRow = pr; } catch (e) {}
 try {
@@ -188,6 +196,19 @@ function toast(t) {
   el._t = setTimeout(function () { el.className = 'toast'; }, 3500);
 }
 
+/* the folder's colour (same palette as the tile, icons.c): without a background picture the page gets a gradient of it */
+var PAL = { blue: ['#2f6df5', '#102463'], purple: ['#864bf2', '#2c1563'], red: ['#e5484d', '#5c121a'],
+  orange: ['#f08c2e', '#6b2d0a'], green: ['#2fb36b', '#0b452a'], teal: ['#1fb5c4', '#08404a'],
+  gray: ['#5b6378', '#161922'], darkgray: ['#3c414f', '#0d0f14'], black: ['#1f2127', '#040405'] };
+function tint(f) {
+  var c = !f.custom_bg && PAL[f.color];
+  if (!c) return;
+  var st = document.documentElement.style;
+  st.setProperty('--fc1', c[0]);
+  st.setProperty('--fc2', c[1]);
+  document.documentElement.classList.add('tint');
+}
+
 function load() {
   if (!id) { showMsg('Folder not found.'); return; }
   document.getElementById('edit').href = '/#folder=' + id;
@@ -195,6 +216,7 @@ function load() {
   req('GET', '/api/folder?id=' + id, function (j) {
     if (!j.ok) { showMsg(j.error); return; }
     folder = j.folder;
+    tint(folder);
     document.title = folder.name;
     /* the settings decide whether the picture + name and the count/sort row show */
     var pg = j.page || {};
@@ -241,7 +263,10 @@ function render() {
   var items = sorted();
   var m = curMode(), db = document.getElementById('dirBtn');
   document.getElementById('sortLbl').textContent = MODE_LBL[m];
-  document.getElementById('dirLbl').innerHTML = curDir() === 'desc' ? '&#8595; Descending' : '&#8593; Ascending';
+  var dl = document.getElementById('dirLbl'), dsc = curDir() === 'desc';
+  dl.innerHTML = dsc ? '&#8595;' : '&#8593;'; /* arrow only */
+  document.getElementById('dirBtn').title = dsc ? 'Descending' : 'Ascending';
+  document.getElementById('dirBtn').setAttribute('aria-label', dsc ? 'Descending' : 'Ascending');
   db.disabled = m === 'custom';
   document.getElementById('count').textContent = 'All: ' + items.length;
   document.getElementById('viewLbl').textContent = VIEWS[viewMode];
@@ -303,7 +328,7 @@ function measure() {
 function toggleSort() {
   sortMode = MODES[(MODES.indexOf(curMode()) + 1) % MODES.length];
   sortDir = '';
-  try { localStorage.setItem('hh_sort', sortMode); localStorage.removeItem('hh_sortdir'); } catch (e) {}
+  try { localStorage.setItem(SORT_KEY, sortMode); localStorage.removeItem(DIR_KEY); } catch (e) {}
   render();
   document.getElementById('sortBtn').focus(); /* the highlight stays on Sort by (render() moves it to the first game) */
 }
@@ -312,7 +337,7 @@ function toggleDir() {
   if (curMode() === 'custom') return; /* custom has no direction */
   sortMode = curMode();
   sortDir = curDir() === 'desc' ? 'asc' : 'desc';
-  try { localStorage.setItem('hh_sort', sortMode); localStorage.setItem('hh_sortdir', sortDir); } catch (e) {}
+  try { localStorage.setItem(SORT_KEY, sortMode); localStorage.setItem(DIR_KEY, sortDir); } catch (e) {}
   render();
   document.getElementById('dirBtn').focus();
 }
