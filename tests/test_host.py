@@ -697,6 +697,20 @@ def folder_sort_tests(tmp):
     check([x for x in l["folders"] if x["id"] == fid][0].get("sort") == "custom", "the folder list shows it too")
     page = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "folder.html")).read()
     check("folder.sort" in page and "installed" in page, "the folder page follows the folder's sort order")
+    tog = page.split("function toggleSort")[1].split("function toggleDir")[0]
+    check("var MODES = ['name', 'recent', 'installed', 'custom'];" in page and "MODES.indexOf(curMode()) + 1" in tog,
+          "Sort by cycles name, recently used, install date, custom")
+    check('id="dirBtn"' in page and page.index('id="sortBtn"') < page.index('id="dirBtn"') < page.index('id="viewBtn"'),
+          "a direction button sits next to Sort by")
+    check("db.disabled = m === 'custom';" in page and "if (curMode() === 'custom') return;" in page,
+          "the direction button is off for the custom order")
+    idx = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "index.html")).read()
+    check('id="fmSort"' not in idx and "FM_SORTS" not in idx and "/api/folders/sort" not in idx and 'id="fmOrder"' not in idx,
+          "the folder editor no longer picks a sort type, and has no separate order table")
+    rp = idx.split("function renderPicker")[1].split("function togglePick")[0]
+    check("list = ord.concat(rest);" in rp and "pickbrk" in rp and "fmOrdCtrl(fm.items.indexOf(t.id))" in rp,
+          "the editor shows the folder's games first in their order with ▲▼ on the cards, the rest on a new row")
+    check("ordMove" not in rp and "moveFmItem(' + idx + ',-1)" in idx, "the card arrows move only the folder's games")
     s.stop()
 
 
