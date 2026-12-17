@@ -2,6 +2,11 @@
 
 Every release has an entry here. `make release` copies the entry for the current version into the release note.
 
+## 2.4.2
+
+- **Folders: sorting reworked.** On the folder page "Sort by" cycles Name, Recently Used, Install Date and Custom, with a separate Ascending/Descending button (off for Custom). In the folder editor the folder's games come first with the same up/down arrows as the main page; they set the Custom order.
+- **Removed the 2.4.1 diagnostics for hiding Game Library / App Library:** the console draws those two tiles itself, so they stay on screen.
+
 ## 2.4.1
 
 - **Folders: choose the order of the shortcuts inside a folder.** By name, install date or last used (each way round), or your own order with up/down buttons. Saved with the folder and kept in backups.
