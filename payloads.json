@@ -6,15 +6,15 @@
       "id": "homescreenmanager",
       "name": "Home Screen Manager",
       "filename": "HomeScreenManager.elf",
-      "url": "https://github.com/lazyboy6791/PS5HomeScreenManager/releases/download/v2.4/HomeScreenManager.elf",
+      "url": "https://github.com/xyzroe/PS5HomeScreenManager/releases/download/v2.4.1/HomeScreenManager.elf",
       "description": "It only does everything on your PS5 home screen. Create Folders; Custom Fonts, Themes, Music, Avatars, Tile Icons, Still & Live Wallpapers; Rearrange, Rename & Hide any Tile and much more...",
-      "version": "v2.4",
-      "last_update": "2026-12-14",
+      "version": "v2.4.1",
+      "last_update": "2026-12-17",
       "category": "Homebrew",
-      "checksum": "a0b08e71d3cd019303319a06fb335126ab0968179edf47e80fc75c5051527e76",
+      "checksum": "906c17cd5a7ae99d33f8061de06f841d2832a47188269d9157acd9e45012a017",
       "author": "lazyboy6791",
-      "details_url": "https://raw.githubusercontent.com/lazyboy6791/PS5HomeScreenManager/main/README.md",
-      "source": "https://github.com/lazyboy6791/PS5HomeScreenManager/releases",
+      "details_url": "https://raw.githubusercontent.com/xyzroe/PS5HomeScreenManager/main/README.md",
+      "source": "https://github.com/xyzroe/PS5HomeScreenManager/releases",
       "icon_key": "homescreenmanager"
     }
   ]
